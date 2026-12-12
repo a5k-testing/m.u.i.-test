@@ -29,7 +29,7 @@ updates:
     schedule:
       interval: "daily"
     exclude-paths:
-      - "‎pyproject.toml‎"
+      - "pyproject.toml"
     open-pull-requests-limit: 1
     groups:
       docs-dependencies:
