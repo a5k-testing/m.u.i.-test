@@ -28,6 +28,8 @@ updates:
     directory: "/docs"
     schedule:
       interval: "daily"
+    exclude-paths:
+      - "‎pyproject.toml‎"
     open-pull-requests-limit: 1
     groups:
       docs-dependencies:
