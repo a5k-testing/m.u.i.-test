@@ -83,87 +83,146 @@ jobs:
           fetch-depth: 0
       - name: "123"
         run : |
-          {
-            git -c core.quotePath=false ls-files -z | tr '\0' '\n' | awk '{print "@@@CUR:" $0}'
-            git -c core.quotePath=false log --name-status --pretty=format:"@@@YEAR:%ad|%P" --date=format:"%Y"
-          } | awk -F'\t' '
-            function center(str, width,    pad, left, right) {
-              pad = width - length(str)
-              if (pad <= 0) return str
-              left = int(pad / 2)
-              right = pad - left
-              return sprintf("%*s%s%*s", left, "", str, right, "")
-            }
+          check_spdx_years() {
+            if [ "$#" -gt 1 ]; then
+              printf "Usage: check_spdx_years [OK|MISMATCH|UNVERIFIED|UNKNOWN]\n" >&2
+              return 2
+            fi
 
-            /^@@@CUR:/ {
-              f = substr($0, 8)
-              current[f] = 1
-              alias[f] = f
-              files[++n] = f
-              next
-            }
-            /^@@@YEAR:/ {
-              meta = substr($0, 9)
-              split(meta, parts, "|")
-              year = parts[1]
-              parents = parts[2]
-              # Track the earliest commit year in the repository
-              if (year != "" && (repo_year == "" || year < repo_year)) {
-                repo_year = year
+            filter=""
+            if [ -n "${1:-}" ]; then
+              filter=$(printf "%s" "$1" | tr '[:lower:]' '[:upper:]')
+              case "$filter" in
+                OK|MISMATCH|UNVERIFIED|UNKNOWN) ;;
+                *)
+                  printf "Invalid filter: '%s'\nUsage: check_spdx_years [OK|MISMATCH|UNVERIFIED|UNKNOWN]\n" "$1" >&2
+                  return 2
+                  ;;
+              esac
+            fi
+
+            {
+              git -c core.quotePath=false ls-files -z | tr '\0' '\n' | awk '{print "@@@CUR:" $0}'
+              git -c core.quotePath=false log --name-status --pretty=format:"@@@YEAR:%ad|%P" --date=format:"%Y"
+            } | awk -F'\t' -v filter="$filter" '
+              function center(str, width,    pad, left, right) {
+                pad = width - length(str)
+                if (pad <= 0) return str
+                left = int(pad / 2)
+                right = pad - left
+                return sprintf("%*s%s%*s", left, "", str, right, "")
               }
-              next
-            }
-            NF >= 2 {
-              status = $1
-              if (status ~ /^R/ && NF >= 3) {
-                old = $2
-                new = $3
-                if (new in alias) {
-                  alias[old] = alias[new]
-                }
-              } else if (status == "A") {
-                f = $2
-                # Only count as true creation if the commit has a parent (not a shallow boundary)
-                if ((f in alias) && year != "" && parents != "") {
-                  found[alias[f]] = year
-                }
+
+              function repeat(char, count,    str) {
+                str = sprintf("%*s", count, "")
+                gsub(/ /, char, str)
+                return str
               }
-            }
-            END {
-              w_git = 9
-              w_spdx = 9
-              w_stat = 12
 
-              printf "%s | %s | %s | %s\n", center("GIT", w_git), center("SPDX", w_spdx), center("STATUS", w_stat), "FILE"
-              printf "%s-+-%s-+-%s-+-%s\n", sprintf("%*s", w_git, ""), sprintf("%*s", w_spdx, ""), sprintf("%*s", w_stat, ""), "----"
-
-              for (i = 1; i <= n; i++) {
-                f = files[i]
-                git_year = (f in found ? found[f] : "UNKNOWN")
-                spdx_year = "UNKNOWN"
-
-                # Read the file line by line and break on the FIRST SPDX-FileCopyrightText year
-                while ((getline line < f) > 0) {
+              function get_spdx_year(filepath,    line, matched, year) {
+                year = ""
+                while ((getline line < filepath) > 0) {
                   if (match(line, /SPDX-FileCopyrightText:[[:space:]]*[0-9]{4}/)) {
                     matched = substr(line, RSTART, RLENGTH)
                     match(matched, /[0-9]{4}/)
-                    spdx_year = substr(matched, RSTART, RLENGTH)
+                    year = substr(matched, RSTART, RLENGTH)
                     break
                   }
                 }
-                close(f)
+                close(filepath)
+                return year
+              }
 
-                if (git_year == "UNKNOWN" || spdx_year == "UNKNOWN") {
-                  status = "UNKNOWN"
-                } else if (repo_year != "" && (spdx_year + 0) < (repo_year + 0)) {
-                  status = "UNVERIFIED"
-                } else if (git_year == spdx_year) {
-                  status = "OK"
-                } else {
-                  status = "MISMATCH"
+              /^@@@CUR:/ {
+                f = substr($0, 8)
+                current[f] = 1
+                alias[f] = f
+                files[++n] = f
+                next
+              }
+              /^@@@YEAR:/ {
+                meta = substr($0, 9)
+                split(meta, parts, "|")
+                year = parts[1]
+                parents = parts[2]
+                # Track the earliest commit year in the repository
+                if (year != "" && (repo_year == "" || year < repo_year)) {
+                  repo_year = year
+                }
+                next
+              }
+              NF >= 2 {
+                status = $1
+                if (status ~ /^R/ && NF >= 3) {
+                  old = $2
+                  new = $3
+                  if (new in alias) {
+                    alias[old] = alias[new]
+                  }
+                } else if (status == "A") {
+                  f = $2
+                  # Only count as true creation if the commit has a parent (not a shallow boundary)
+                  if ((f in alias) && year != "" && parents != "") {
+                    found[alias[f]] = year
+                  }
+                }
+              }
+              END {
+                w_git = 9
+                w_spdx = 9
+                w_stat = 12
+                w_file = 4
+
+                sep = sprintf("%s-+-%s-+-%s-+-%s", repeat("-", w_git), repeat("-", w_spdx), repeat("-", w_stat), repeat("-", w_file))
+
+                printf "%s | %s | %s | %s\n", center("GIT", w_git), center("SPDX", w_spdx), center("STATUS", w_stat), "FILE"
+                print sep
+
+                for (i = 1; i <= n; i++) {
+                  f = files[i]
+
+                  # Skip standalone .license sidecar files, LICENSES/* text files, and any REUSE.toml
+                  if (f ~ /\.license$/ || f ~ /^LICENSES\// || f ~ /(^|\/)REUSE\.toml$/) {
+                    continue
+                  }
+
+                  git_year = (f in found ? found[f] : "UNKNOWN")
+
+                  # Check main file first, then fall back to <file>.license
+                  spdx_year = get_spdx_year(f)
+                  if (spdx_year == "") {
+                    spdx_year = get_spdx_year(f ".license")
+                  }
+                  if (spdx_year == "") {
+                    spdx_year = "UNKNOWN"
+                  }
+
+                  if (git_year == "UNKNOWN" || spdx_year == "UNKNOWN") {
+                    status = "UNKNOWN"
+                  } else if (repo_year != "" && (spdx_year + 0) < (repo_year + 0)) {
+                    status = "UNVERIFIED"
+                  } else if (git_year == spdx_year) {
+                    status = "OK"
+                  } else {
+                    status = "MISMATCH"
+                  }
+
+                  counts[status]++
+                  total++
+
+                  if (filter == "" || status == filter) {
+                    printf "%s | %s | %s | %s\n", center(git_year, w_git), center(spdx_year, w_spdx), center(status, w_stat), f
+                  }
                 }
 
-                printf "%s | %s | %s | %s\n", center(git_year, w_git), center(spdx_year, w_spdx), center(status, w_stat), f
+                print sep
+                printf "SUMMARY (Total: %d) -> OK: %d | MISMATCH: %d | UNVERIFIED: %d | UNKNOWN: %d\n",
+                  total + 0, counts["OK"] + 0, counts["MISMATCH"] + 0, counts["UNVERIFIED"] + 0, counts["UNKNOWN"] + 0
+
+                if ((counts["MISMATCH"] + 0) > 0) {
+                  exit 1
+                }
               }
-            }
-          '
+            '
+          }
+          check_spdx_years
