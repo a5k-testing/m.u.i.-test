@@ -87,6 +87,14 @@ jobs:
             git -c core.quotePath=false ls-files -z | tr '\0' '\n' | awk '{print "@@@CUR:" $0}'
             git -c core.quotePath=false log --name-status --pretty=format:"@@@YEAR:%ad|%P" --date=format:"%Y"
           } | awk -F'\t' '
+            function center(str, width,    pad, left, right) {
+              pad = width - length(str)
+              if (pad <= 0) return str
+              left = int(pad / 2)
+              right = pad - left
+              return sprintf("%*s%s%*s", left, "", str, right, "")
+            }
+
             /^@@@CUR:/ {
               f = substr($0, 8)
               current[f] = 1
@@ -99,6 +107,10 @@ jobs:
               split(meta, parts, "|")
               year = parts[1]
               parents = parts[2]
+              # Track the earliest commit year in the repository
+              if (year != "" && (repo_year == "" || year < repo_year)) {
+                repo_year = year
+              }
               next
             }
             NF >= 2 {
@@ -118,12 +130,19 @@ jobs:
               }
             }
             END {
+              w_git = 9
+              w_spdx = 9
+              w_stat = 12
+
+              printf "%s | %s | %s | %s\n", center("GIT", w_git), center("SPDX", w_spdx), center("STATUS", w_stat), "FILE"
+              printf "%s-+-%s-+-%s-+-%s\n", sprintf("%*s", w_git, ""), sprintf("%*s", w_spdx, ""), sprintf("%*s", w_stat, ""), "----"
+
               for (i = 1; i <= n; i++) {
                 f = files[i]
                 git_year = (f in found ? found[f] : "UNKNOWN")
                 spdx_year = "UNKNOWN"
 
-                # Read the file line by line inside awk to find the SPDX year
+                # Read the file line by line and break on the FIRST SPDX-FileCopyrightText year
                 while ((getline line < f) > 0) {
                   if (match(line, /SPDX-FileCopyrightText:[[:space:]]*[0-9]{4}/)) {
                     matched = substr(line, RSTART, RLENGTH)
@@ -136,13 +155,15 @@ jobs:
 
                 if (git_year == "UNKNOWN" || spdx_year == "UNKNOWN") {
                   status = "UNKNOWN"
+                } else if (repo_year != "" && (spdx_year + 0) < (repo_year + 0)) {
+                  status = "UNVERIFIED"
                 } else if (git_year == spdx_year) {
                   status = "OK"
                 } else {
                   status = "MISMATCH"
                 }
 
-                printf "%-7s | %-7s | %-8s | %s\n", git_year, spdx_year, status, f
+                printf "%s | %s | %s | %s\n", center(git_year, w_git), center(spdx_year, w_spdx), center(status, w_stat), f
               }
             }
           '
