@@ -14,8 +14,7 @@ on:
       - "v*.*"
   pull_request:
 jobs:
-  shellchecker:
-    name: "ShellChecker"
+  find:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -67,6 +66,78 @@ jobs:
               for (i = 1; i <= n; i++) {
                 f = files[i]
                 print (f in found ? found[f] : "UNKNOWN"), f
+              }
+            }
+          '
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # Needed to checkout the repository (only required for private repositories)
+
+    steps:
+      - name: "Checkout sources"
+        uses: actions/checkout@v7
+        with:
+          lfs: false
+          fetch-depth: 0
+      - name: "123"
+        run : |
+          {
+            git -c core.quotePath=false ls-files -z | tr '\0' '\n' | awk '{print "@@@CUR:" $0}'
+            git -c core.quotePath=false log --name-status --pretty=format:"@@@YEAR:%ad|%P" --date=format:"%Y"
+          } | awk -F'\t' '
+            /^@@@CUR:/ {
+              f = substr($0, 8)
+              current[f] = 1
+              alias[f] = f
+              files[++n] = f
+              next
+            }
+            /^@@@YEAR:/ {
+              meta = substr($0, 9)
+              split(meta, parts, "|")
+              year = parts[1]
+              parents = parts[2]
+              next
+            }
+            NF >= 2 {
+              status = $1
+              if (status ~ /^R/ && NF >= 3) {
+                old = $2
+                new = $3
+                if (new in alias) {
+                  alias[old] = alias[new]
+                }
+              } else if (status == "A") {
+                f = $2
+                # Only count as true creation if the commit has a parent (not a shallow boundary)
+                if ((f in alias) && year != "" && parents != "") {
+                  found[alias[f]] = year
+                }
+              }
+            }
+            END {
+              for (i = 1; i <= n; i++) {
+                f = files[i]
+                git_year = (f in found ? found[f] : "UNKNOWN")
+                spdx_year = "MISSING"
+
+                # Read the file line by line inside awk to find the SPDX year
+                while ((getline line < f) > 0) {
+                  if (match(line, /SPDX-FileCopyrightText:[[:space:]]*[0-9]{4}/)) {
+                    # Extract the 4-digit year from the matched string
+                    matched = substr(line, RSTART, RLENGTH)
+                    match(matched, /[0-9]{4}/)
+                    spdx_year = substr(matched, RSTART, RLENGTH)
+                    break
+                  }
+                }
+                close(f)
+
+                if (git_year != spdx_year) {
+                  printf "Git: %-7s | SPDX: %-7s | %s\n", git_year, spdx_year, f
+                }
               }
             }
           '
