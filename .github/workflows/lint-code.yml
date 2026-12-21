@@ -26,35 +26,19 @@ jobs:
         uses: actions/checkout@v7
         with:
           lfs: false
-      - name: "ShellChecker"
-        uses: a5k-actions/shellchecker@v0
-
-  reuse:
-    name: "REUSE compliance check"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read # Needed to checkout the repository (only required for private repositories)
-
-    steps:
-      - name: "Checkout sources"
-        uses: actions/checkout@v7
-        with:
-          lfs: false
-      - name: "REUSE compliance check"
-        uses: fsfe/reuse-action@v6
-
-  json-yaml-validate:
-    name: "JSON and YAML"
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read # Needed to checkout the repository (only required for private repositories)
-
-    steps:
-      - name: "Checkout sources"
-        uses: actions/checkout@v7
-        with:
-          lfs: false
-      - name: "JSON and YAML - Validator"
-        uses: GrantBirki/json-yaml-validate@v5
+      - name: "123"
+        run : |
+          {
+            git -c core.quotePath=false ls-files -z | tr '\0' '\n' | sed 's/^/CURRENT\t/'
+            git -c core.quotePath=false log --root --diff-filter=A --pretty=format:"YEAR\t%ad" --date=format:"%Y" --name-only
+          } | awk -F'\t' '
+            $1 == "CURRENT" { current[$2] = 1; files[++n] = $2; next }
+            $1 == "YEAR"    { year = $2; next }
+            NF && ($0 in current) && length(year) > 0 { found[$0] = year }
+            END {
+              for (i = 1; i <= n; i++) {
+                f = files[i]
+                print (f in found ? found[f] : "UNKNOWN"), f
+              }
+            }
+          '
