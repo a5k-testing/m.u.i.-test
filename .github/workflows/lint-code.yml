@@ -30,12 +30,39 @@ jobs:
       - name: "123"
         run : |
           {
-            git -c core.quotePath=false ls-files -z | tr '\0' '\n' | sed 's/^/CURRENT\t/'
-            git -c core.quotePath=false log --root --diff-filter=A --pretty=format:"YEAR\t%ad" --date=format:"%Y" --name-only
+            git -c core.quotePath=false ls-files -z | tr '\0' '\n' | awk '{print "@@@CUR:" $0}'
+            git -c core.quotePath=false log --name-status --pretty=format:"@@@YEAR:%ad|%P" --date=format:"%Y"
           } | awk -F'\t' '
-            $1 == "CURRENT" { current[$2] = 1; files[++n] = $2; next }
-            $1 == "YEAR"    { year = $2; next }
-            NF && ($0 in current) && length(year) > 0 { found[$0] = year }
+            /^@@@CUR:/ {
+              f = substr($0, 8)
+              current[f] = 1
+              alias[f] = f
+              files[++n] = f
+              next
+            }
+            /^@@@YEAR:/ {
+              meta = substr($0, 9)
+              split(meta, parts, "|")
+              year = parts[1]
+              parents = parts[2]
+              next
+            }
+            NF >= 2 {
+              status = $1
+              if (status ~ /^R/ && NF >= 3) {
+                old = $2
+                new = $3
+                if (new in alias) {
+                  alias[old] = alias[new]
+                }
+              } else if (status == "A") {
+                f = $2
+                # Only count as true creation if the commit has a parent (not a shallow boundary)
+                if ((f in alias) && year != "" && parents != "") {
+                  found[alias[f]] = year
+                }
+              }
+            }
             END {
               for (i = 1; i <= n; i++) {
                 f = files[i]
