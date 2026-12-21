@@ -121,12 +121,11 @@ jobs:
               for (i = 1; i <= n; i++) {
                 f = files[i]
                 git_year = (f in found ? found[f] : "UNKNOWN")
-                spdx_year = "MISSING"
+                spdx_year = "UNKNOWN"
 
                 # Read the file line by line inside awk to find the SPDX year
                 while ((getline line < f) > 0) {
                   if (match(line, /SPDX-FileCopyrightText:[[:space:]]*[0-9]{4}/)) {
-                    # Extract the 4-digit year from the matched string
                     matched = substr(line, RSTART, RLENGTH)
                     match(matched, /[0-9]{4}/)
                     spdx_year = substr(matched, RSTART, RLENGTH)
@@ -135,9 +134,15 @@ jobs:
                 }
                 close(f)
 
-                if (git_year != spdx_year) {
-                  printf "Git: %-7s | SPDX: %-7s | %s\n", git_year, spdx_year, f
+                if (git_year == "UNKNOWN" || spdx_year == "UNKNOWN") {
+                  status = "UNKNOWN"
+                } else if (git_year == spdx_year) {
+                  status = "OK"
+                } else {
+                  status = "MISMATCH"
                 }
+
+                printf "%-7s | %-7s | %-8s | %s\n", git_year, spdx_year, status, f
               }
             }
           '
