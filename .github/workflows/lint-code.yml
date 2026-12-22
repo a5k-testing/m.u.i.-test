@@ -83,7 +83,8 @@ jobs:
           fetch-depth: 0
       - name: "123"
         run : |
-          check_spdx_years() {
+          check_copyright_years()
+          {
             if [ "$#" -gt 1 ]; then
               printf "Usage: check_spdx_years [OK|MISMATCH|UNVERIFIED|UNKNOWN]\n" >&2
               return 2
@@ -93,7 +94,7 @@ jobs:
             if [ -n "${1:-}" ]; then
               filter=$(printf "%s" "$1" | tr '[:lower:]' '[:upper:]')
               case "$filter" in
-                OK|MISMATCH|UNVERIFIED|UNKNOWN) ;;
+                OK | MISMATCH | UNVERIFIED | UNKNOWN) ;;
                 *)
                   printf "Invalid filter: '%s'\nUsage: check_spdx_years [OK|MISMATCH|UNVERIFIED|UNKNOWN]\n" "$1" >&2
                   return 2
@@ -119,13 +120,17 @@ jobs:
                 return str
               }
 
-              function get_spdx_year(filepath,    line, matched, year) {
+              function get_spdx_year_or_none(filepath,    line, rest, year) {
                 year = ""
                 while ((getline line < filepath) > 0) {
-                  if (match(line, /SPDX-FileCopyrightText:[[:space:]]*[0-9]{4}/)) {
-                    matched = substr(line, RSTART, RLENGTH)
-                    match(matched, /[0-9]{4}/)
-                    year = substr(matched, RSTART, RLENGTH)
+                  if (match(line, /SPDX-FileCopyrightText:/)) {
+                    rest = substr(line, RSTART + RLENGTH)
+                    if (match(rest, /^[[:space:]]*NONE([[:space:]]|$)/)) {
+                      year = "NONE"
+                    } else if (match(rest, /^[[:space:]]*[0-9]{4}/)) {
+                      match(rest, /[0-9]{4}/)
+                      year = substr(rest, RSTART, RLENGTH)
+                    }
                     break
                   }
                 }
@@ -189,15 +194,17 @@ jobs:
                   git_year = (f in found ? found[f] : "UNKNOWN")
 
                   # Check main file first, then fall back to <file>.license
-                  spdx_year = get_spdx_year(f)
+                  spdx_year = get_spdx_year_or_none(f)
                   if (spdx_year == "") {
-                    spdx_year = get_spdx_year(f ".license")
+                    spdx_year = get_spdx_year_or_none(f ".license")
                   }
                   if (spdx_year == "") {
                     spdx_year = "UNKNOWN"
                   }
 
-                  if (git_year == "UNKNOWN" || spdx_year == "UNKNOWN") {
+                  if (spdx_year == "NONE") {
+                    status = "OK"
+                  } else if (git_year == "UNKNOWN" || spdx_year == "UNKNOWN") {
                     status = "UNKNOWN"
                   } else if (repo_year != "" && (spdx_year + 0) < (repo_year + 0)) {
                     status = "UNVERIFIED"
@@ -225,4 +232,5 @@ jobs:
               }
             '
           }
-          check_spdx_years
+
+          check_copyright_years
