@@ -30,7 +30,7 @@ jobs:
           echo "${ASDF_DATA_DIR:-$HOME/.asdf}/shims" >> "$GITHUB_PATH"
           echo '----------------------------------'
           cat .tool-versions
-          asdf plugin-add java
+          asdf plugin add java https://github.com/halcyon/asdf-java.git
           echo '----------------------------------'
           asdf install
 
