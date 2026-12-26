@@ -24,6 +24,8 @@ jobs:
           lfs: false
       - name: "Install"
         run : |
+          brew install asdf
+          echo '----------------------------------'
           adsf install
 
   compare:
