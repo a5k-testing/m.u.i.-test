@@ -24,7 +24,8 @@ jobs:
           lfs: false
       - name: "Install"
         run : |
-          brew install asdf
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install asdf
           echo '----------------------------------'
           adsf install
 
