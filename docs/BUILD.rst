@@ -17,12 +17,12 @@ Prerequisites
 
 All build methods require:
 
--  **Java 17** — the build toolchain requires Java 17 or later. The CI uses the
+-  **Java** — the build toolchain requires Java 17 or later. The CI uses the
    `Eclipse Temurin
    <https://adoptium.net/temurin/releases?version=17&os=any&arch=any>`_ Java
    distribution, which is also recommended locally. If you use `mise
    <https://mise.jdx.dev/>`_, run ``mise install`` in the project root to
-   install the exact version defined in ``.tool-versions``.
+   install the version defined in ``.tool-versions``.
 -  **Shell** — the main build script (``build.sh``) uses Bash by default, but it
    is written to be compatible with most POSIX-compliant shells; special care is
    taken to ensure BusyBox compatibility. Bash is pre-installed on Linux and
