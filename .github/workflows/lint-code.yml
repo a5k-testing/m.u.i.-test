@@ -28,7 +28,7 @@ jobs:
           sudo extrepo enable mise
           sudo apt update && sudo apt install -y mise
           echo '----------------------------------'
-          asdf install
+          mise install
 
   compare:
     runs-on: ubuntu-latest
