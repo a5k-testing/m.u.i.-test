@@ -14,7 +14,7 @@ on:
       - "v*.*"
   pull_request:
 jobs:
-  find:
+  java:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -25,50 +25,10 @@ jobs:
         uses: actions/checkout@v7
         with:
           lfs: false
-          fetch-depth: 0
-      - name: "123"
+      - name: "Install"
         run : |
-          {
-            git -c core.quotePath=false ls-files -z | tr '\0' '\n' | awk '{print "@@@CUR:" $0}'
-            git -c core.quotePath=false log --name-status --pretty=format:"@@@YEAR:%ad|%P" --date=format:"%Y"
-          } | awk -F'\t' '
-            /^@@@CUR:/ {
-              f = substr($0, 8)
-              current[f] = 1
-              alias[f] = f
-              files[++n] = f
-              next
-            }
-            /^@@@YEAR:/ {
-              meta = substr($0, 9)
-              split(meta, parts, "|")
-              year = parts[1]
-              parents = parts[2]
-              next
-            }
-            NF >= 2 {
-              status = $1
-              if (status ~ /^R/ && NF >= 3) {
-                old = $2
-                new = $3
-                if (new in alias) {
-                  alias[old] = alias[new]
-                }
-              } else if (status == "A") {
-                f = $2
-                # Only count as true creation if the commit has a parent (not a shallow boundary)
-                if ((f in alias) && year != "" && parents != "") {
-                  found[alias[f]] = year
-                }
-              }
-            }
-            END {
-              for (i = 1; i <= n; i++) {
-                f = files[i]
-                print (f in found ? found[f] : "UNKNOWN"), f
-              }
-            }
-          '
+          adsf install
+
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -81,7 +41,7 @@ jobs:
         with:
           lfs: false
           fetch-depth: 0
-      - name: "123"
+      - name: "Compare"
         run : |
           check_copyright_years()
           {
