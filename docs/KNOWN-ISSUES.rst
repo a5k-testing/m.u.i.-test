@@ -7,7 +7,7 @@
 Known issues
 ************
 
-This documnt lists the currently identified bugs, limitations, and performance
+This document lists the currently identified bugs, limitations, and performance
 issues within the project. We are actively working on fixes; please check here
 before reporting a new issue.
 
